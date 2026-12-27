@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { loadAgentRuntime, type AgentRuntime } from "../runtime/agent-definition";
 import { createChatGptPlanner, type CodexThread } from "../runtime/chatgpt-planner";
+import { openProjectDocs, type ProjectDocs } from "../runtime/project-docs";
 import { createAgentLoopPlanner, type AgentLoopSession } from "../runtime/agent-loop";
 import { toolOutputBudgetFor } from "../runtime/agent-loop-history";
 import { CustomProviderStore } from "../runtime/custom-provider-store";
@@ -2134,6 +2135,7 @@ let thinkingDisplayRefusedBy: string | null = null;
 function plannerFor(
   request: RunStartRequest, agentRuntime: AgentRuntime, runId: string, modelName: string | undefined, custom?: CustomRun, blender = false, referenceClips = false,
   externalMcp = false, imageGeneration = false, thinkingSummaries = false,
+  projectDocs?: ProjectDocs,
 ): Planner {
   const cwd = app.getPath("userData");
   // A conversation kept by one provider has not seen what another provider
@@ -2154,6 +2156,7 @@ function plannerFor(
       effort: request.effort,
       agent: agentRuntime.definition,
       skillLibrary: agentRuntime.skillLibrary,
+      projectDocs,
       plannerId: "custom-endpoint",
       label: custom.connection.name,
       modelName: custom.model.displayName,
@@ -2186,6 +2189,7 @@ function plannerFor(
       ...(modelName === undefined ? {} : { modelName }),
       agent: agentRuntime.definition,
       skillLibrary: agentRuntime.skillLibrary,
+      projectDocs,
       chatId: request.chatId,
       sessions: claudeSessions,
       registry: claudeSessionRegistry(),
@@ -2211,6 +2215,7 @@ function plannerFor(
       ...(modelName === undefined ? {} : { modelName }),
       agent: agentRuntime.definition,
       skillLibrary: agentRuntime.skillLibrary,
+      projectDocs,
       chatId: request.chatId,
       sessions: antigravitySessions,
       blender,
@@ -2228,6 +2233,7 @@ function plannerFor(
     effort: request.effort,
     agent: agentRuntime.definition,
     skillLibrary: agentRuntime.skillLibrary,
+    projectDocs,
     chatId: request.chatId,
     sessions: codexThreads,
     blender,
@@ -2624,9 +2630,16 @@ async function startRun(event: IpcMainInvokeEvent, payload: unknown): Promise<Ru
     const thinkingSummaries = claudeVersion !== null && claudeVersion !== thinkingDisplayRefusedBy &&
       claudeTakesThinkingDisplay(claudeVersion);
     if (cancelled()) return stopped;
+    // The linked Rojo project's own notes, read fresh so an edit applies to this
+    // run. No link, or no AGENTS.md there, leaves the run as it was.
+    const projectFolder = smokeTest || resolvedRequest.instanceId === null
+      ? undefined
+      : rojoConnection().projectFolderFor(resolvedRequest.instanceId);
+    const projectDocs = projectFolder === undefined ? undefined : await openProjectDocs(projectFolder).catch(() => undefined);
+    if (cancelled()) return stopped;
     const planner = smokeTest
       ? createInspectionPlanner()
-      : plannerFor(resolvedRequest, agentRuntime, runId, modelName, customRun, blender, clips, externalMcp, imageGeneration, thinkingSummaries);
+      : plannerFor(resolvedRequest, agentRuntime, runId, modelName, customRun, blender, clips, externalMcp, imageGeneration, thinkingSummaries, projectDocs);
     journalId = runId;
     await runJournal().start(runId, request, request.prompt, request.approvalMode);
     if (cancelled()) return stopped;

@@ -22,6 +22,7 @@ import { buildConversationPrompt, buildFollowUpPrompt, buildResumePrompt, contin
 import type { ClaudeSessionRegistry } from "./claude-session-registry";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { runDeveloperInstructions } from "./run-instructions";
+import type { ProjectDocs } from "./project-docs";
 import { createProseStream } from "./text-stream";
 import { estimateTurnOutputTokens } from "./model-api/turn-contract";
 import { DEFAULT_STALL_MS, describeStall, watchProgress } from "./progress-watchdog";
@@ -79,6 +80,8 @@ export type ClaudePlannerOptions = {
   supportsEffort: boolean;
   agent: AgentDefinition;
   skillLibrary: SkillLibrary;
+  /** The linked project's notes, when it keeps an AGENTS.md. */
+  projectDocs?: ProjectDocs;
   /** How long Claude may say nothing, outside a tool call, before the run is ended. Injectable for tests. */
   stallMs?: number;
   /** How often queued notes are handed over mid-turn, and how long a run waits for the turn that reads them. For tests. */
@@ -178,7 +181,7 @@ function systemPrompt(options: ClaudePlannerOptions, autoPlaytest: boolean, webS
   return [
     options.agent.systemInstructions,
     "<developer-instructions>",
-    runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions),
+    runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions, options.projectDocs?.instructions),
     "</developer-instructions>",
   ].join("\n\n");
 }
@@ -925,6 +928,7 @@ function sessionKey(
     // edit starts a new one. None adds nothing, so a key from before they
     // existed still matches.
     ...(projectInstructions === undefined ? [] : [projectInstructions]),
+    ...(options.projectDocs === undefined ? [] : [options.projectDocs.instructions]),
   ]);
 }
 

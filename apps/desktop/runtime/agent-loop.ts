@@ -39,6 +39,7 @@ import { createIconToolRunner, iconToolDefinition, ICON_TOOL_NAME } from "./icon
 import { runQuestionTool, questionToolDefinition, QUESTION_TOOL_NAME } from "./question-tool";
 import { RunCancelledError, type Planner, type PlannerContext } from "./run-engine";
 import { runDeveloperInstructions } from "./run-instructions";
+import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
 import type { SkillLibrary } from "./skill-library";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { createSkillToolRunner, skillToolDefinition, SKILL_TOOL_NAME, type SkillToolRunner } from "./skill-tool";
@@ -158,6 +159,8 @@ export type AgentLoopPlannerOptions = {
   effort: ReasoningEffort;
   agent: AgentDefinition;
   skillLibrary: SkillLibrary;
+  /** The linked project's notes, when it keeps an AGENTS.md. */
+  projectDocs?: ProjectDocs;
   /** Numeric evaluation telemetry. It never receives prompts, arguments, or results. */
   onTelemetry?: (event: AgentLoopTelemetryEvent) => void;
   /** How long a turn may make no semantic progress before it is ended. Injectable for tests. */
@@ -246,6 +249,7 @@ function sessionKey(options: AgentLoopPlannerOptions, { autoPlaytest, instanceId
     options.agent.id, options.agent.version, options.blender === true, options.images !== false,
     options.toolOutputBudget ?? null, options.contextWindow ?? null, options.referenceClips === true,
     options.externalMcp === true, options.imageGeneration === true,
+    ...(options.projectDocs === undefined ? [] : [options.projectDocs.instructions]),
   ]);
 }
 
@@ -335,12 +339,13 @@ function isTurnImageMediaType(value: string): value is TurnImageMediaType {
   return (TURN_IMAGE_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
-function loopTools(library: SkillLibrary, blender: boolean, referenceClips = false, externalMcp = false, imageGeneration = false): TurnTool[] {
+function loopTools(library: SkillLibrary, blender: boolean, referenceClips = false, externalMcp = false, imageGeneration = false, projectDocs = false): TurnTool[] {
   const textTools = [
     skillToolDefinition(library), iconToolDefinition(), taskToolDefinition(), questionToolDefinition(),
   ];
   const localTools = [
     openLinkToolDefinition(),
+    ...(projectDocs ? [projectDocsToolDefinition()] : []),
     ...(blender ? [blenderToolDefinition()] : []),
     ...(imageGeneration ? [imageToolDefinition()] : []),
     ...(referenceClips ? [referenceClipToolDefinition()] : []),
@@ -619,13 +624,13 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
       let askedAfterSilence = false;
       // Broken tool calls in a row; a turn that forms a call resets it.
       let malformedInRow = 0;
-      const tools = loopTools(options.skillLibrary, options.blender === true, options.referenceClips === true, options.externalMcp === true, options.imageGeneration === true);
+      const tools = loopTools(options.skillLibrary, options.blender === true, options.referenceClips === true, options.externalMcp === true, options.imageGeneration === true, options.projectDocs !== undefined);
       const instructions = {
         system: options.agent.systemInstructions,
         // Built for each run and sent with every turn, so an edit to the
         // project's instructions applies to the next run without a new
         // conversation; the session key leaves them out.
-        developer: runDeveloperInstructions(options.agent.developerInstructions, context.autoPlaytest, context.webSearch, context.projectInstructions),
+        developer: runDeveloperInstructions(options.agent.developerInstructions, context.autoPlaytest, context.webSearch, context.projectInstructions, options.projectDocs?.instructions),
       };
       if (!acceptsImages && context.images.length > 0) {
         context.status(
@@ -808,7 +813,9 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
                 ? runTaskTool(context, call.arguments)
                 : call.name === QUESTION_TOOL_NAME
                   ? await runQuestionTool(context, call.arguments)
-                  : undefined;
+                  : call.name === PROJECT_DOCS_TOOL_NAME
+                    ? await options.projectDocs?.run(call.arguments)
+                    : undefined;
           // An answer is the one result the model cannot get again by asking.
           if (call.name === QUESTION_TOOL_NAME && text !== undefined) answerCallIds.add(call.id);
           if (text === undefined) {

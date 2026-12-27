@@ -31,6 +31,7 @@ import { runQuestionTool, questionToolDefinition, QUESTION_TOOL_NAME } from "./q
 import { buildConversationPrompt, buildFollowUpPrompt, continuesConversation } from "./conversation-prompt";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { runDeveloperInstructions } from "./run-instructions";
+import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
 import { createProseStream } from "./text-stream";
 import { estimateTurnOutputTokens } from "./model-api/turn-contract";
 import { DEFAULT_STALL_MS, describeStall, watchProgress, type ProgressWatchdog } from "./progress-watchdog";
@@ -64,6 +65,8 @@ export type ChatGptPlannerOptions = {
   effort: ReasoningEffort;
   agent: AgentDefinition;
   skillLibrary: SkillLibrary;
+  /** The linked project's notes, when it keeps an AGENTS.md. */
+  projectDocs?: ProjectDocs;
   /** How long Codex may say nothing, outside a tool call, before the run is ended. Injectable for tests. */
   stallMs?: number;
   /** The chat this run belongs to, which names its kept thread. */
@@ -127,9 +130,11 @@ function textToolRunner(
   runSkillTool: (args: unknown) => Promise<string>,
   runIconTool: (args: unknown) => Promise<string>,
   context: PlannerContext,
+  projectDocs?: ProjectDocs,
 ): ((args: unknown) => Promise<string> | string) | undefined {
   if (tool === SKILL_TOOL_NAME) return runSkillTool;
   if (tool === ICON_TOOL_NAME) return runIconTool;
+  if (tool === PROJECT_DOCS_TOOL_NAME) return projectDocs?.run;
   if (tool === TASK_TOOL_NAME) return (args) => runTaskTool(context, args);
   if (tool === QUESTION_TOOL_NAME) return (args) => runQuestionTool(context, args);
   return undefined;
@@ -484,6 +489,7 @@ function threadKey(
     // edit starts a new one. None adds nothing, so a key from before they
     // existed still matches.
     ...(projectInstructions === undefined ? [] : [projectInstructions]),
+    ...(options.projectDocs === undefined ? [] : [options.projectDocs.instructions]),
     // Absent for every other effort, so a key from before it existed still matches.
     ...(options.effort === CODEX_DELEGATING_EFFORT ? ["delegates"] : []),
   ]);
@@ -501,7 +507,7 @@ async function startThread(options: ChatGptPlannerOptions, autoPlaytest: boolean
     ephemeral: true,
     serviceName: "studio_workbench",
     baseInstructions: options.agent.systemInstructions,
-    developerInstructions: runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions),
+    developerInstructions: runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions, options.projectDocs?.instructions),
     // The app server starts with web search disabled for every thread (see
     // CODEX_LOCKDOWN_ARGS); a chat the user turned it on for asks for it on
     // its own thread. A Codex that takes no per-thread override leaves the
@@ -516,6 +522,7 @@ async function startThread(options: ChatGptPlannerOptions, autoPlaytest: boolean
       { type: "function", ...taskToolDefinition() },
       { type: "function", ...questionToolDefinition() },
       { type: "function", ...openLinkToolDefinition() },
+      ...(options.projectDocs === undefined ? [] : [{ type: "function", ...projectDocsToolDefinition() }]),
       ...(options.blender === true ? [{ type: "function", ...blenderToolDefinition() }] : []),
       ...(options.imageGeneration === true ? [{ type: "function", ...imageToolDefinition() }] : []),
       ...(options.referenceClips === true ? [{ type: "function", ...referenceClipToolDefinition() }] : []),
@@ -793,7 +800,7 @@ export function createChatGptPlanner(options: ChatGptPlannerOptions): Planner {
         if (settled || context.signal.aborted) return undefined;
         if (request.method === "item/tool/call" && request.params.threadId === threadId) {
           const callTurnId = request.params.turnId;
-          const runTextTool = textToolRunner(request.params.tool, (args) => deliverSkill(args, callTurnId), runIconTool, context);
+          const runTextTool = textToolRunner(request.params.tool, (args) => deliverSkill(args, callTurnId), runIconTool, context, options.projectDocs);
           if (runTextTool) {
             try {
               return {

@@ -613,3 +613,11 @@ With several places connected at once, this only links whichever place the
 first script call's own `instance_id` names — core refuses to guess among
 several connected places — so pass `instance_id` on that call, or keep only
 one place open, for the lazy link to take effect at all.
+
+## Project notes
+
+If the linked project has an `AGENTS.md` at its root, Roqer sends it with each
+run and gives the agent a read-only `project_docs` tool for the `.md` and
+`.txt` files under `docs/` and `references/`. Other files are not readable this
+way, and symbolic links are not followed. The notes cannot change approvals or
+which tools the agent has. Link only projects whose notes you trust.

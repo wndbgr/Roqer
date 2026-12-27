@@ -1,5 +1,6 @@
 import type { PlannerContext } from "./run-engine";
 import type { SkillLibrary } from "./skill-library";
+import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
 import { createIconToolRunner, iconToolDefinition, ICON_TOOL_NAME } from "./icon-tool";
 import { blenderToolDefinition, parseBlenderToolInput } from "./blender-tool";
 import { BLENDER_TOOL_NAME } from "../shared/blender";
@@ -33,6 +34,8 @@ type JsonRecord = Record<string, unknown>;
 
 export type WorkbenchToolOptions = {
   skillLibrary: SkillLibrary;
+  /** The linked project's notes, when it keeps an AGENTS.md. */
+  projectDocs?: ProjectDocs;
   /** Offer the `blender` tool: only while the user has turned the local Blender worker on. */
   blender?: boolean;
   /** Offer `reference_clip`: only in a chat holding a clip the user attached. */
@@ -47,6 +50,7 @@ export type WorkbenchToolOptions = {
 export function workbenchToolNames(options: WorkbenchToolOptions): string[] {
   return [
     STUDIO_TOOL_NAME, SKILL_TOOL_NAME, ICON_TOOL_NAME, TASK_TOOL_NAME, QUESTION_TOOL_NAME, OPEN_LINK_TOOL_NAME,
+    ...(options.projectDocs === undefined ? [] : [PROJECT_DOCS_TOOL_NAME]),
     ...(options.blender === true ? [BLENDER_TOOL_NAME] : []),
     ...(options.imageGeneration === true ? [IMAGE_TOOL_NAME] : []),
     ...(options.referenceClips === true ? [REFERENCE_CLIP_TOOL_NAME] : []),
@@ -59,6 +63,7 @@ export function workbenchMcpTools(options: WorkbenchToolOptions): WorkbenchMcpTo
   return [
     { name: STUDIO_TOOL_NAME, description: studioToolDescription(), inputSchema: studioToolInputSchema() },
     skillToolDefinition(options.skillLibrary), iconToolDefinition(), taskToolDefinition(), questionToolDefinition(), openLinkToolDefinition(),
+    ...(options.projectDocs === undefined ? [] : [projectDocsToolDefinition()]),
     ...(options.blender === true ? [blenderToolDefinition()] : []),
     ...(options.imageGeneration === true ? [imageToolDefinition()] : []),
     ...(options.referenceClips === true ? [referenceClipToolDefinition()] : []),
@@ -97,6 +102,13 @@ export function createWorkbenchToolInvoker(context: PlannerContext, options: Wor
       const run = name === SKILL_TOOL_NAME ? options.skills() : runIconTool;
       try {
         return { ok: true, text: await run(args) };
+      } catch (error) {
+        return failure(error);
+      }
+    }
+    if (name === PROJECT_DOCS_TOOL_NAME && options.projectDocs !== undefined) {
+      try {
+        return { ok: true, text: await options.projectDocs.run(args) };
       } catch (error) {
         return failure(error);
       }

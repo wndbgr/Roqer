@@ -18,6 +18,7 @@ import { createWorkbenchToolInvoker, workbenchMcpTools } from "./workbench-tools
 import { buildConversationPrompt, buildFollowUpPrompt, continuesConversation } from "./conversation-prompt";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { runDeveloperInstructions } from "./run-instructions";
+import type { ProjectDocs } from "./project-docs";
 import { createProseStream } from "./text-stream";
 import { estimateTurnOutputTokens } from "./model-api/turn-contract";
 import { DEFAULT_STALL_MS, describeStall, watchProgress } from "./progress-watchdog";
@@ -57,6 +58,8 @@ export type AntigravityPlannerOptions = {
   modelName?: string;
   agent: AgentDefinition;
   skillLibrary: SkillLibrary;
+  /** The linked project's notes, when it keeps an AGENTS.md. */
+  projectDocs?: ProjectDocs;
   /** How long Antigravity may say nothing, outside a tool call, before the run is ended. Injectable for tests. */
   stallMs?: number;
   /** The chat this run belongs to, which names its kept session. */
@@ -99,7 +102,7 @@ function sessionInstructions(options: AntigravityPlannerOptions, autoPlaytest: b
     options.agent.systemInstructions,
     "</system-instructions>",
     "<developer-instructions>",
-    runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions),
+    runDeveloperInstructions(options.agent.developerInstructions, autoPlaytest, webSearch, projectInstructions, options.projectDocs?.instructions),
     webSearch
       ? `In this session your tools are the "${ANTIGRAVITY_MCP_SERVER_NAME}" MCP server's tools, called through call_mcp_tool, and Antigravity's own web search. Its other built-in tools (shell commands, file edits, reading a page by URL, browser, subagents) are turned off and every call to one is refused. Work in Roblox Studio only through the "${ANTIGRAVITY_MCP_SERVER_NAME}" tools.`
       : `In this session your tools are the "${ANTIGRAVITY_MCP_SERVER_NAME}" MCP server's tools, called through call_mcp_tool. Antigravity's own built-in tools (shell commands, file edits, web search, browser, subagents) are turned off and every call to one is refused. Work in Roblox Studio only through the "${ANTIGRAVITY_MCP_SERVER_NAME}" tools.`,
@@ -438,6 +441,7 @@ function sessionKey(
     // edit starts a new one. None adds nothing, so a key from before they
     // existed still matches.
     ...(projectInstructions === undefined ? [] : [projectInstructions]),
+    ...(options.projectDocs === undefined ? [] : [options.projectDocs.instructions]),
   ]);
 }
 

@@ -11,7 +11,7 @@ import { studioToolGuide } from "./studio-tools";
  * Studio tool's guide rides here because a tool description is cut short by
  * Claude Code (see `MAX_TOOL_DESCRIPTION_CHARS`).
  */
-export function runDeveloperInstructions(base: string, autoPlaytest: boolean, webSearch = false, projectInstructions?: string): string {
+export function runDeveloperInstructions(base: string, autoPlaytest: boolean, webSearch = false, projectInstructions?: string, projectDocs?: string): string {
   const playtestSetting = autoPlaytest
     ? "Automatic playtesting is enabled for this run. After a change that benefits from runtime verification, run the smallest useful playtest, inspect observable evidence, and stop it before replying."
     : "Automatic playtesting is disabled for this run. Do not start a playtest merely for automatic verification; start one only when the user explicitly asks for testing or the request cannot be completed truthfully without runtime evidence.";
@@ -19,7 +19,7 @@ export function runDeveloperInstructions(base: string, autoPlaytest: boolean, we
 
   const settings = `${base}\n\n<roblox-studio-tool>\n${studioToolGuide()}\n</roblox-studio-tool>\n\n<run-settings>\n${playtestSetting}\n${searchSetting}\n${USER_LINKS}\n</run-settings>`;
   const project = projectInstructionsBlock(projectInstructions);
-  return project === null ? settings : `${settings}\n\n${project}`;
+  return [settings, projectDocs, project].filter(Boolean).join("\n\n");
 }
 
 /**

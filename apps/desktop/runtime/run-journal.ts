@@ -237,7 +237,7 @@ function recoveredMessage(snapshot: Snapshot): ChatMessage {
     issues: [{ code: "tool-failure" as const, detail: "Some recovery details were clipped, so this run cannot be verified from the journal." }],
   } : snapshot.completion?.verification ?? {
     verified: false,
-    issues: snapshot.changes.length > 0 ? [{ code: "unverified-change" as const, detail: "The interrupted run changed Studio and did not finish verification." }] : [],
+    issues: snapshot.changes.some((change) => change.kind !== "document") ? [{ code: "unverified-change" as const, detail: "The interrupted run changed Studio and did not finish verification." }] : [],
   };
   const run: RunRecord = {
     schemaVersion: RUN_EVENT_SCHEMA_VERSION,

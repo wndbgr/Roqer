@@ -16,12 +16,32 @@ export type ApprovalCode = {
 
 type CodeTool = {
   argument: string;
+  /** What to show in place of the argument, when the change is in more than one. */
+  compose?: (args: Record<string, unknown>) => string | undefined;
   language: string;
   label: string;
   subtitle: (args: Record<string, unknown>) => string;
 };
 
+/** Each line of a passage behind a diff mark. */
+const marked = (mark: string, text: unknown): string[] =>
+  typeof text === "string" && text !== "" ? text.split(/\r?\n/).map((line) => `${mark} ${line}`) : [];
+
 const CODE_TOOLS: Readonly<Record<string, CodeTool>> = {
+  write_project_doc: {
+    argument: "content",
+    // An edit is approved on both sides of it: what goes and what replaces it.
+    compose: (args) => args.action === "edit"
+      ? [...marked("-", args.oldText), ...marked("+", args.newText)].join("\n")
+      : typeof args.content === "string" ? args.content : undefined,
+    language: "markdown",
+    label: "Project notes change",
+    subtitle: (args) => {
+      const file = typeof args.path === "string" ? args.path : "a project note";
+      const what = args.action === "create" ? `Creates ${file}` : args.action === "append" ? `Adds this to the end of ${file}` : `Replaces text in ${file}`;
+      return file === "AGENTS.md" ? `${what}, which is sent with every later run` : `${what} in your project folder`;
+    },
+  },
   run_blender_script: {
     argument: "script",
     language: "python",
@@ -62,7 +82,7 @@ const CODE_TOOLS: Readonly<Record<string, CodeTool>> = {
 
 export function approvalCode(tool: string, args: Record<string, unknown>): ApprovalCode | undefined {
   const spec = Object.hasOwn(CODE_TOOLS, tool) ? CODE_TOOLS[tool] : undefined;
-  const code = spec === undefined ? undefined : args[spec.argument];
+  const code = spec === undefined ? undefined : spec.compose === undefined ? args[spec.argument] : spec.compose(args);
   if (spec === undefined || typeof code !== "string") return undefined;
 
   let state: LexState = null;

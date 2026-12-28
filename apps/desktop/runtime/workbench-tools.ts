@@ -1,6 +1,9 @@
 import type { PlannerContext } from "./run-engine";
 import type { SkillLibrary } from "./skill-library";
-import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
+import {
+  parseProjectDocsEditInput, PROJECT_DOCS_TOOL_NAME, projectDocsEditToolDefinition, projectDocsToolDefinition, type ProjectDocs,
+} from "./project-docs";
+import { PROJECT_DOCS_EDIT_TOOL_NAME } from "../shared/project-docs";
 import { createIconToolRunner, iconToolDefinition, ICON_TOOL_NAME } from "./icon-tool";
 import { blenderToolDefinition, parseBlenderToolInput } from "./blender-tool";
 import { BLENDER_TOOL_NAME } from "../shared/blender";
@@ -50,7 +53,7 @@ export type WorkbenchToolOptions = {
 export function workbenchToolNames(options: WorkbenchToolOptions): string[] {
   return [
     STUDIO_TOOL_NAME, SKILL_TOOL_NAME, ICON_TOOL_NAME, TASK_TOOL_NAME, QUESTION_TOOL_NAME, OPEN_LINK_TOOL_NAME,
-    ...(options.projectDocs === undefined ? [] : [PROJECT_DOCS_TOOL_NAME]),
+    ...(options.projectDocs === undefined ? [] : [PROJECT_DOCS_TOOL_NAME, PROJECT_DOCS_EDIT_TOOL_NAME]),
     ...(options.blender === true ? [BLENDER_TOOL_NAME] : []),
     ...(options.imageGeneration === true ? [IMAGE_TOOL_NAME] : []),
     ...(options.referenceClips === true ? [REFERENCE_CLIP_TOOL_NAME] : []),
@@ -63,7 +66,7 @@ export function workbenchMcpTools(options: WorkbenchToolOptions): WorkbenchMcpTo
   return [
     { name: STUDIO_TOOL_NAME, description: studioToolDescription(), inputSchema: studioToolInputSchema() },
     skillToolDefinition(options.skillLibrary), iconToolDefinition(), taskToolDefinition(), questionToolDefinition(), openLinkToolDefinition(),
-    ...(options.projectDocs === undefined ? [] : [projectDocsToolDefinition()]),
+    ...(options.projectDocs === undefined ? [] : [projectDocsToolDefinition(), projectDocsEditToolDefinition()]),
     ...(options.blender === true ? [blenderToolDefinition()] : []),
     ...(options.imageGeneration === true ? [imageToolDefinition()] : []),
     ...(options.referenceClips === true ? [referenceClipToolDefinition()] : []),
@@ -136,7 +139,9 @@ export function createWorkbenchToolInvoker(context: PlannerContext, options: Wor
     try {
       call = name === OPEN_LINK_TOOL_NAME
         ? parseOpenLinkToolInput(args)
-        : options.blender === true && name === BLENDER_TOOL_NAME
+        : options.projectDocs !== undefined && name === PROJECT_DOCS_EDIT_TOOL_NAME
+          ? parseProjectDocsEditInput(args)
+          : options.blender === true && name === BLENDER_TOOL_NAME
           ? parseBlenderToolInput(args)
           : options.imageGeneration === true && name === IMAGE_TOOL_NAME
             ? parseImageToolInput(args)

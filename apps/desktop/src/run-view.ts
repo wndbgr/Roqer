@@ -871,9 +871,11 @@ function appliedAndVerified(
   verification: CompletionVerification,
   changes: readonly RunChange[],
 ): boolean {
+  // Notes about the code do not decide whether the code was verified.
+  const applied = changes.filter((change) => change.kind !== "document");
   return verification.verified &&
-    changes.length > 0 &&
-    changes.every((change) => change.kind === "script-source");
+    applied.length > 0 &&
+    applied.every((change) => change.kind === "script-source");
 }
 
 export function runAppliedAndVerified(view: RunView): boolean {

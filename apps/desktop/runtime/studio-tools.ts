@@ -1,5 +1,6 @@
 import { BLENDER_OPERATION } from "../shared/blender";
 import { IMAGE_OPERATION } from "../shared/image-generation";
+import { PROJECT_DOC_WRITE_OPERATION } from "../shared/project-docs";
 import { AUDITED_AFTER_LABEL, REVISION_AFTER_LABEL, UI_AUDIT_TITLE } from "../shared/completion";
 import {
   CAPTURE_MOMENTS_OPERATION, GATEWAY_TOOL_RISK, isGatewayOperation, LIST_UPLOADS_OPERATION, UPLOAD_ASSETS_OPERATION,
@@ -2280,6 +2281,20 @@ export function createStudioToolRunner(context: PlannerContext, options: StudioT
         if (startTimeouts >= MAX_PLAYTEST_START_TIMEOUTS) decisionsAtLimit = context.decisions().length;
         modelNote = await afterStartTimeout(operation, failed);
       }
+    }
+    if (operation === PROJECT_DOC_WRITE_OPERATION && outcome.ok && outcome.document !== undefined) {
+      const { path: file, action, startLine, ...shown } = outcome.document;
+      const summary = action === "create" ? `Created ${file}.` : `Updated ${file}.`;
+      context.recordChange({
+        kind: "document",
+        target: file,
+        instanceId: context.instanceId ?? undefined,
+        summary,
+        language: "markdown",
+        ...shown,
+        ...(startLine === undefined ? {} : { oldStartLine: startLine, newStartLine: startLine }),
+      });
+      return { ok: true, text: summary };
     }
     const observed = observationEvidence(operation, args, outcome, playtestRunning);
     const preview = observed !== undefined || operation === BLENDER_OPERATION || operation === IMAGE_OPERATION

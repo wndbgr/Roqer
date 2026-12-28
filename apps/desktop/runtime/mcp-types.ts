@@ -59,6 +59,20 @@ export type McpToolAudio = {
  * results, and structured payloads that report `success: false` — the run
  * engine should never have to re-derive failure from the raw body.
  */
+/** A change `write_project_doc` made to one of the linked project's notes, for the run's change record. */
+export type McpDocumentChange = {
+  path: string;
+  action: "edit" | "append" | "create";
+  diff?: string;
+  /** The resulting text, when there is no diff to show. */
+  code?: string;
+  truncated: boolean;
+  addedLines?: number;
+  removedLines?: number;
+  /** The file line the diff or code starts at. */
+  startLine?: number;
+};
+
 export type McpToolOutcome = {
   ok: boolean;
   /** Structured payload when the server returned one, otherwise undefined. */
@@ -75,6 +89,8 @@ export type McpToolOutcome = {
    * Host-only, like the images: the model never reads it.
    */
   pictured?: { name: string; modelPreviewId?: string };
+  /** What a project notes write changed. Host-only: the model already knows what it wrote. */
+  document?: McpDocumentChange;
   /**
    * A 3D preview the tool returned for Roqer's viewer, base64 GLB, such as an
    * animation's box rig. Host-only: never shown to the model or the renderer

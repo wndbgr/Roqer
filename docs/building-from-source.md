@@ -55,8 +55,23 @@ or stale `node_modules` is refused rather than shipped.
 
 The installer is not code-signed, so Windows SmartScreen warns on its first
 run. macOS and Linux targets are configured in `apps/desktop/electron-builder.yml`
-but have not been built. A packaged build checks this repository's GitHub
-Releases for updates; see [Updates](configuration.md#updates).
+but have not been built. A packaged Windows or macOS build checks this
+repository's GitHub Releases for updates; see
+[Updates](configuration.md#updates).
+
+### Fedora
+
+On Fedora, KDE or any other desktop, one script installs what the build needs
+and makes an rpm and an AppImage under `apps/desktop/release`:
+
+```bash
+bash scripts/build-fedora.sh
+sudo dnf install ./apps/desktop/release/roqer-*.rpm
+```
+
+It asks for `sudo` only if a system package is missing. A Linux build has no
+update feed: rebuild to update. Studio runs through
+[Vinegar](linux.md).
 
 ## Releasing
 

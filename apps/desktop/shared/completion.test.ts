@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  AUDITED_AFTER_LABEL, describeGateForModel, evaluateCompletion, isInterfaceTarget, summarizeGate, REVISION_AFTER_LABEL,
+  AUDITED_AFTER_LABEL, describeGateForModel, evaluateCompletion, evidenceBaselineChangeId, isInterfaceTarget, summarizeGate, REVISION_AFTER_LABEL,
   UI_AUDIT_TITLE, type GateChange, type GateEvidence, type GateInput,
 } from "./completion";
 import type { RunTask } from "./tasks";
@@ -426,4 +426,18 @@ test("the latest audit is what counts: problems left unfixed fail, a later clean
   assert.equal(fixed.verified, true, JSON.stringify(fixed.issues));
   // A run that never touched interface needs no audit.
   assert.equal(evaluateCompletion(input({ changes: [scriptChange()], evidence: [verification(true)] })).verified, true);
+});
+
+test("writing a project note after a playtest does not make the playtest stale", () => {
+  const changes: GateChange[] = [
+    { id: "c1", kind: "script-source", target: SCRIPT, taskId: "t1" },
+    { id: "c2", kind: "document", target: "docs/combat.md", taskId: "t1" },
+  ];
+  assert.equal(evidenceBaselineChangeId(changes, "t1"), "c1");
+  assert.equal(evidenceBaselineChangeId(changes.slice(1), "t1"), undefined);
+});
+
+test("a project note needs no read-back evidence of its own", () => {
+  const result = evaluateCompletion(input({ changes: [{ id: "c1", kind: "document", target: "docs/combat.md" }] }));
+  assert.equal(result.verified, true);
 });

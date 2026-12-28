@@ -14,6 +14,7 @@ import path from "node:path";
 import { loadAgentRuntime, type AgentRuntime } from "../runtime/agent-definition";
 import { createChatGptPlanner, type CodexThread } from "../runtime/chatgpt-planner";
 import { openProjectDocs, type ProjectDocs } from "../runtime/project-docs";
+import { PROJECT_DOC_WRITE_OPERATION } from "../shared/project-docs";
 import { createAgentLoopPlanner, type AgentLoopSession } from "../runtime/agent-loop";
 import { toolOutputBudgetFor } from "../runtime/agent-loop-history";
 import { CustomProviderStore } from "../runtime/custom-provider-store";
@@ -2693,6 +2694,9 @@ async function startRun(event: IpcMainInvokeEvent, payload: unknown): Promise<Ru
             : studio(tool, toolArgs, toolOptions))],
         [LIST_UPLOADS_OPERATION, (args) => listUploads(args, assetLedger())],
         [OPEN_LINK_OPERATION, (args, options) => openUserLink(args, options, userLinks)],
+        ...(projectDocs === undefined
+          ? []
+          : [[PROJECT_DOC_WRITE_OPERATION, (args, options) => projectDocs.write(args, options.signal)] as [string, LocalOperation]]),
         // Resolved the same way the run's Studio is: `resolvedRequest.instanceId`
         // is the one instance every Studio call is routed to for this run, so
         // the picker opens for exactly that place, never one the model names.

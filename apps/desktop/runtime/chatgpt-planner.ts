@@ -31,7 +31,10 @@ import { runQuestionTool, questionToolDefinition, QUESTION_TOOL_NAME } from "./q
 import { buildConversationPrompt, buildFollowUpPrompt, continuesConversation } from "./conversation-prompt";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { runDeveloperInstructions } from "./run-instructions";
-import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
+import {
+  parseProjectDocsEditInput, PROJECT_DOCS_TOOL_NAME, projectDocsEditToolDefinition, projectDocsToolDefinition, type ProjectDocs,
+} from "./project-docs";
+import { PROJECT_DOCS_EDIT_TOOL_NAME } from "../shared/project-docs";
 import { createProseStream } from "./text-stream";
 import { estimateTurnOutputTokens } from "./model-api/turn-contract";
 import { DEFAULT_STALL_MS, describeStall, watchProgress, type ProgressWatchdog } from "./progress-watchdog";
@@ -429,19 +432,21 @@ function skillGuidanceNote(delivery: SkillDelivery): string {
   return `${note}\n\nNot loaded in this call:\n${delivery.notLoaded.map((line) => `- ${line}`).join("\n")}`;
 }
 
-type DynamicToolSet = Readonly<{ blender: boolean; referenceClips: boolean; externalMcp: boolean; imageGeneration: boolean }>;
+type DynamicToolSet = Readonly<{ blender: boolean; referenceClips: boolean; externalMcp: boolean; imageGeneration: boolean; projectDocs: boolean }>;
 
 function dynamicToolSet(options: ChatGptPlannerOptions): DynamicToolSet {
   return {
     blender: options.blender === true, referenceClips: options.referenceClips === true,
     externalMcp: options.externalMcp === true, imageGeneration: options.imageGeneration === true,
+    projectDocs: options.projectDocs !== undefined,
   };
 }
 
-function parseDynamicCall(request: AppServerRequest, threadId: string, { blender, referenceClips, externalMcp, imageGeneration }: DynamicToolSet):
+function parseDynamicCall(request: AppServerRequest, threadId: string, { blender, referenceClips, externalMcp, imageGeneration, projectDocs }: DynamicToolSet):
   { operation: string; args: JsonRecord } | null {
   if (request.method !== "item/tool/call" || request.params.threadId !== threadId) return null;
   if (request.params.tool === OPEN_LINK_TOOL_NAME) return parseOpenLinkToolInput(request.params.arguments);
+  if (projectDocs && request.params.tool === PROJECT_DOCS_EDIT_TOOL_NAME) return parseProjectDocsEditInput(request.params.arguments);
   if (blender && request.params.tool === BLENDER_TOOL_NAME) return parseBlenderToolInput(request.params.arguments);
   if (imageGeneration && request.params.tool === IMAGE_TOOL_NAME) return parseImageToolInput(request.params.arguments);
   if (referenceClips && request.params.tool === REFERENCE_CLIP_TOOL_NAME) return parseReferenceClipToolInput(request.params.arguments);
@@ -522,7 +527,10 @@ async function startThread(options: ChatGptPlannerOptions, autoPlaytest: boolean
       { type: "function", ...taskToolDefinition() },
       { type: "function", ...questionToolDefinition() },
       { type: "function", ...openLinkToolDefinition() },
-      ...(options.projectDocs === undefined ? [] : [{ type: "function", ...projectDocsToolDefinition() }]),
+      ...(options.projectDocs === undefined ? [] : [
+        { type: "function", ...projectDocsToolDefinition() },
+        { type: "function", ...projectDocsEditToolDefinition() },
+      ]),
       ...(options.blender === true ? [{ type: "function", ...blenderToolDefinition() }] : []),
       ...(options.imageGeneration === true ? [{ type: "function", ...imageToolDefinition() }] : []),
       ...(options.referenceClips === true ? [{ type: "function", ...referenceClipToolDefinition() }] : []),

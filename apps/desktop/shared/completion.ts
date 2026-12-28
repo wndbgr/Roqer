@@ -173,6 +173,9 @@ function hasRuntimeEvidence(evidence: readonly GateEvidence[]): boolean {
  * What such a task must be newer than is the state it claims to describe, which
  * is whatever the run last changed, whoever changed it.
  *
+ * A write to the project's notes does not count: it changes nothing the run
+ * could observe, so it must not make a playtest taken before it look stale.
+ *
  * Exported because `RunSession` stamps evidence with this and the gate checks
  * it. Two copies of the rule would be free to disagree, and when they agreed by
  * accident before, they agreed on requiring nothing.
@@ -182,8 +185,9 @@ export function evidenceBaselineChangeId(
   taskId: string | undefined,
 ): string | undefined {
   if (taskId === undefined) return undefined;
-  const own = [...changes].reverse().find((change) => change.taskId === taskId);
-  return (own ?? changes[changes.length - 1])?.id;
+  const place = changes.filter((change) => change.kind !== "document");
+  const own = [...place].reverse().find((change) => change.taskId === taskId);
+  return (own ?? place[place.length - 1])?.id;
 }
 
 function typedEvidenceIsFresh(

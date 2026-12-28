@@ -99,7 +99,8 @@ export type ToolProposal = {
 
 export type RunChange = {
   id: string;
-  kind: "script-source" | "properties" | "instance" | "asset";
+  /** `document` is one of the linked project's notes: nothing in Studio. */
+  kind: "script-source" | "properties" | "instance" | "asset" | "document";
   /** Full instance path of what changed. */
   target: string;
   /** Studio instance that received the change, when the run selected one. */
@@ -554,7 +555,7 @@ function isChange(value: unknown): value is RunChange {
     isOptionalString(value.operationId) &&
     isOptionalLineNumber(value.oldStartLine) &&
     isOptionalLineNumber(value.newStartLine) &&
-    ["script-source", "properties", "instance", "asset"].includes(value.kind as string);
+    ["script-source", "properties", "instance", "asset", "document"].includes(value.kind as string);
 }
 
 /**

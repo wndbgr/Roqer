@@ -2,6 +2,7 @@ import { GATEWAY_TOOL_RISK, isGatewayOperation } from "./gateway-operations";
 import { IMAGE_OPERATION } from "./image-generation";
 import { CALL_MCP_TOOL_OPERATION, DOWNLOAD_MCP_FILE_OPERATION, LIST_MCP_TOOLS_OPERATION } from "./mcp-servers";
 import type { ToolRisk } from "./policy";
+import { PROJECT_DOC_WRITE_OPERATION } from "./project-docs";
 import { OPEN_LINK_OPERATION } from "./user-links";
 
 /**
@@ -123,6 +124,9 @@ export const LOCAL_TOOL_RISK: Readonly<Record<string, ToolRisk>> = {
   // Sends the prompt to the user's image provider and spends their key or
   // plan, like `generate_model` spends Roblox credit.
   [IMAGE_OPERATION]: "irreversible",
+  // Changes a text file in the linked project's notes. `riskForTool` rates
+  // AGENTS.md higher.
+  [PROJECT_DOC_WRITE_OPERATION]: "mutation",
 };
 
 /**
@@ -178,6 +182,9 @@ export function riskForTool(tool: string, args?: Record<string, unknown>, place:
     && PROFILER_FILE_ARGUMENTS[tool].some((name) => args?.[name] !== undefined)) {
     return "mutation";
   }
+  // AGENTS.md is sent with every later run's instructions, so a change to it
+  // outlasts this one: confirmed in every mode that confirms anything.
+  if (tool === PROJECT_DOC_WRITE_OPERATION && args?.path === "AGENTS.md") return "irreversible";
   if (isKnownTool(tool)) return TOOL_RISK[tool];
   if (isGatewayOperation(tool)) return GATEWAY_TOOL_RISK[tool];
   return Object.prototype.hasOwnProperty.call(LOCAL_TOOL_RISK, tool) ? LOCAL_TOOL_RISK[tool] : "irreversible";

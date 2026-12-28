@@ -39,7 +39,10 @@ import { createIconToolRunner, iconToolDefinition, ICON_TOOL_NAME } from "./icon
 import { runQuestionTool, questionToolDefinition, QUESTION_TOOL_NAME } from "./question-tool";
 import { RunCancelledError, type Planner, type PlannerContext } from "./run-engine";
 import { runDeveloperInstructions } from "./run-instructions";
-import { PROJECT_DOCS_TOOL_NAME, projectDocsToolDefinition, type ProjectDocs } from "./project-docs";
+import {
+  parseProjectDocsEditInput, PROJECT_DOCS_TOOL_NAME, projectDocsEditToolDefinition, projectDocsToolDefinition, type ProjectDocs,
+} from "./project-docs";
+import { PROJECT_DOCS_EDIT_TOOL_NAME } from "../shared/project-docs";
 import type { SkillLibrary } from "./skill-library";
 import type { ProviderSessionStore } from "./provider-sessions";
 import { createSkillToolRunner, skillToolDefinition, SKILL_TOOL_NAME, type SkillToolRunner } from "./skill-tool";
@@ -345,7 +348,7 @@ function loopTools(library: SkillLibrary, blender: boolean, referenceClips = fal
   ];
   const localTools = [
     openLinkToolDefinition(),
-    ...(projectDocs ? [projectDocsToolDefinition()] : []),
+    ...(projectDocs ? [projectDocsToolDefinition(), projectDocsEditToolDefinition()] : []),
     ...(blender ? [blenderToolDefinition()] : []),
     ...(imageGeneration ? [imageToolDefinition()] : []),
     ...(referenceClips ? [referenceClipToolDefinition()] : []),
@@ -748,9 +751,12 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
           const mcpCall = options.externalMcp === true && call.name === EXTERNAL_MCP_TOOL_NAME;
           const imageCall = options.imageGeneration === true && call.name === IMAGE_TOOL_NAME;
           const linkCall = call.name === OPEN_LINK_TOOL_NAME;
-          if (call.name === STUDIO_TOOL_NAME || (options.blender === true && call.name === BLENDER_TOOL_NAME) || clipCall || mcpCall || imageCall || linkCall) {
+          const docCall = options.projectDocs !== undefined && call.name === PROJECT_DOCS_EDIT_TOOL_NAME;
+          if (docCall || call.name === STUDIO_TOOL_NAME || (options.blender === true && call.name === BLENDER_TOOL_NAME) || clipCall || mcpCall || imageCall || linkCall) {
             const parsed = call.name === STUDIO_TOOL_NAME
               ? parseStudioToolInput(call.arguments)
+              : docCall
+                ? parseProjectDocsEditInput(call.arguments)
               : linkCall
                 ? parseOpenLinkToolInput(call.arguments)
                 : clipCall

@@ -195,6 +195,7 @@ function changePhrase(change: RunChange): string {
     case "script-source": return `editing ${shortTarget(change.target)}`;
     case "properties": return `setting properties on ${shortTarget(change.target)}`;
     case "instance": return `building ${shortTarget(change.target)}`;
+    case "document": return `updating ${change.target}`;
     case "asset": return change.assetId ? `uploading asset ${change.assetId}` : "an upload";
   }
 }

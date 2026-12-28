@@ -113,5 +113,17 @@ linux:
   syncDesktopName: true
   target:
     - AppImage
-  icon: public/roqer-app-icon.svg
+    - rpm
+  # The PNG rather than the SVG: electron-builder's documented Linux icons are PNGs.
+  icon: public/roqer-app-icon.png
   category: Development
+  # An rpm needs a maintainer, and package.json's author has no email to make one from.
+  maintainer: S4US
+  # No update feed. Releases carry no Linux files, and a local build that updated
+  # itself from them would replace whatever was built here.
+  publish: null
+
+rpm:
+  # Otherwise named after the scoped package, @roqer/desktop.
+  packageName: roqer
+  artifactName: roqer-${version}.${arch}.${ext}

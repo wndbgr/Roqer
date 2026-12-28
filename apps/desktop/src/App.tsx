@@ -3354,7 +3354,7 @@ function ChangeBody({ change }: { change: RunChange }) {
       : change.code
         ? <SourceBody change={change} />
         : <p className="card-body-text">{change.summary}</p>}
-    {change.truncated && <p className="artifact-note">Shortened to keep this card small; Studio has the whole file.</p>}
+    {change.truncated && <p className="artifact-note">Shortened to keep this card small; {change.kind === "document" ? "your project" : "Studio"} has the whole file.</p>}
   </div>;
 }
 

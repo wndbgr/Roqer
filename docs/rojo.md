@@ -617,7 +617,19 @@ one place open, for the lazy link to take effect at all.
 ## Project notes
 
 If the linked project has an `AGENTS.md` at its root, Roqer sends it with each
-run and gives the agent a read-only `project_docs` tool for the `.md` and
-`.txt` files under `docs/` and `references/`. Other files are not readable this
-way, and symbolic links are not followed. The notes cannot change approvals or
-which tools the agent has. Link only projects whose notes you trust.
+run and gives the agent two tools for the `.md` and `.txt` files under `docs/`
+and `references/`: `project_docs` reads them, and `project_docs_edit` keeps them
+current. The agent is told to update them in every run that changes something;
+that is an instruction to the model, which Roqer does not enforce. Other files are not readable or writable this way, and
+symbolic links are not followed. The notes cannot change approvals or which
+tools the agent has. Link only projects whose notes you trust.
+
+`project_docs_edit` can replace a passage that occurs once, add to the end of a
+file, or create a new one. It cannot overwrite a whole file or delete one. Each
+write follows the run's approval mode and shows its diff: Read only refuses it,
+and Ask first asks. A change to `AGENTS.md` also asks in Auto approve, because
+it is sent with every later run. Studio's undo does not reach these files, so
+keep them in version control.
+
+A project without an `AGENTS.md` gets neither tool. An empty one is enough to
+turn them on.

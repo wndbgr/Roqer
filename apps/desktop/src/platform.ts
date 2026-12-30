@@ -541,6 +541,16 @@ export function selectClip(id: string, selection: ClipSelection): Promise<AssetA
   return clipBridge().selectClip(id, selection);
 }
 
+/** Files other than pictures and videos that a drop can attach, by extension. */
+export const DROPPABLE_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
+  ".rbxm", ".rbxmx", ".txt", ".md", ".lua", ".luau", ".zip", ".ogg", ".mp3", ".wav",
+]);
+
+export async function attachFile(file: File): Promise<AssetAttachment> {
+  if (!window.workbenchDesktop) throw new Error("Drop this file in the desktop app.");
+  return window.workbenchDesktop.assets.attachFile(file);
+}
+
 export async function pickAsset(): Promise<AssetAttachment | null> {
   if (window.workbenchDesktop) return window.workbenchDesktop.assets.pick();
 

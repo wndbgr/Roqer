@@ -48,7 +48,7 @@ test("rejects forged paths, unknown IDs, duplicates, and oversized selections", 
     await assert.rejects(registry.context([path]), /unknown or expired/);
     await assert.rejects(registry.context(["forged-id"]), /unknown or expired/);
     await assert.rejects(registry.context([attachment.id, attachment.id]), /Duplicate/);
-    await assert.rejects(registry.context(Array.from({ length: 9 }, () => attachment.id)), /at most 8/);
+    await assert.rejects(registry.context(Array.from({ length: 17 }, () => attachment.id)), /at most 16/);
   });
 });
 

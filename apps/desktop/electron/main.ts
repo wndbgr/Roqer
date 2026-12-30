@@ -130,7 +130,7 @@ import { RunAttention, type AttentionSurface } from "../runtime/run-attention";
 import { BridgeLog } from "../runtime/bridge-log";
 import { boundedMessage, createLogGate, watchEventLoop } from "../runtime/window-diagnostics";
 import { composeDiagnostics } from "../runtime/diagnostics";
-import { AttachmentRegistry, MAX_IMAGE_SOURCE_BYTES } from "../runtime/attachment-context";
+import { MAX_SELECTED_ATTACHMENTS, AttachmentRegistry, MAX_IMAGE_SOURCE_BYTES } from "../runtime/attachment-context";
 import {
   captureToneFrame, clipAnalysisFrame, clipThumbnail, composeClipSheet, composeContactSheet, encodeAttachmentImage, previewToolImage,
 } from "./image-encoder";
@@ -560,6 +560,15 @@ async function pickAsset(event: IpcMainInvokeEvent) {
 
   if (!isTrusted(event.sender)) return null;
   return attachments.register(result.filePaths[0]);
+}
+
+/** Register a file dropped onto the window, the same way the picker does. */
+async function attachFile(event: IpcMainInvokeEvent, filePath: unknown) {
+  if (!isTrusted(event.sender)) throw new Error("This window may not attach files.");
+  if (typeof filePath !== "string" || !path.isAbsolute(filePath)) {
+    throw new Error("That file could not be located. Attach it with the paperclip instead.");
+  }
+  return attachments.register(filePath);
 }
 
 /**
@@ -2405,7 +2414,7 @@ function parseStartRequest(value: unknown): RunStartRequest | null {
   if (typeof chatId !== "string" || chatId === "" || chatId.length > 1_000) return null;
   if (typeof prompt !== "string" || prompt.trim() === "" || prompt.length > 64_000) return null;
   if (startId !== undefined && (typeof startId !== "string" || !/^[\w-]{1,100}$/.test(startId))) return null;
-  if (attachmentIds !== undefined && (!Array.isArray(attachmentIds) || attachmentIds.length > 8 || !attachmentIds.every((id) => typeof id === "string" && id.length <= 100))) return null;
+  if (attachmentIds !== undefined && (!Array.isArray(attachmentIds) || attachmentIds.length > MAX_SELECTED_ATTACHMENTS || !attachmentIds.every((id) => typeof id === "string" && id.length <= 100))) return null;
   if (includeSelection !== undefined && typeof includeSelection !== "boolean") return null;
   if (webSearch !== undefined && typeof webSearch !== "boolean") return null;
   // The window sends the project's instructions as it saved them. A value the
@@ -2908,7 +2917,7 @@ async function steerRun(event: IpcMainInvokeEvent, payload: unknown): Promise<bo
   // The session bounds and normalizes the text, and refuses it once the run
   // has ended.
   if (attachmentIds === undefined) return session.steer(text);
-  if (!Array.isArray(attachmentIds) || attachmentIds.length === 0 || attachmentIds.length > 8 ||
+  if (!Array.isArray(attachmentIds) || attachmentIds.length === 0 || attachmentIds.length > MAX_SELECTED_ATTACHMENTS ||
     !attachmentIds.every((id) => typeof id === "string" && id.length <= 100)) return false;
   // Read the same way a message's files are: pictures as pictures, other
   // files as text, a clip from the chat's own folder.
@@ -3348,6 +3357,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("workspace:save", saveState);
   ipcMain.on("workspace:flush", flushState);
   ipcMain.handle("assets:pick", pickAsset);
+  ipcMain.handle("assets:attach-file", attachFile);
   ipcMain.handle("assets:release", (event, ids: unknown) => {
     if (isTrusted(event.sender) && Array.isArray(ids) && ids.length <= 64 && ids.every((id) => typeof id === "string")) attachments.release(ids);
   });

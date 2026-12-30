@@ -210,10 +210,10 @@ test("a clip's sheets count against the pictures one message carries", async () 
   await withRoot(async (root) => {
     const registry = new AttachmentRegistry(undefined, fakeClips(root).support);
     const stills = [];
-    for (let index = 0; index < 3; index++) stills.push(await registry.registerImage({ name: `${index}.png`, mediaType: "image/png", bytes: PNG }));
+    for (let index = 0; index < 7; index++) stills.push(await registry.registerImage({ name: `${index}.png`, mediaType: "image/png", bytes: PNG }));
     const clip = await registry.register(await videoFile(root));
     await registry.selectClip(clip.id, { start: 0, end: 4, slow: 1 });
-    await assert.rejects(registry.context([...stills.map((still) => still.id), clip.id], { scope: SCOPE }), /sent as 2 images, and one message carries at most 4/);
+    await assert.rejects(registry.context([...stills.map((still) => still.id), clip.id], { scope: SCOPE }), /sent as 2 images, and one message carries at most 8/);
   });
 });
 

@@ -6,6 +6,8 @@ import {
   UnusableToolCallError,
   TURN_IMAGE_MEDIA_TYPES,
   MAX_TURN_IMAGE_BASE64,
+  MAX_MESSAGE_IMAGES,
+  MAX_SCREENSHOT_IMAGES,
   MAX_TURN_IMAGES,
   type TurnImageMediaType,
   type TurnToolCall,
@@ -563,7 +565,7 @@ function boundRetainedImages(messages: TurnMessage[], requests: ReadonlySet<Turn
     }
   }
   // Under the high-water mark the history is left exactly as it is.
-  if (attached + carried <= MAX_TURN_IMAGES && carriedBytes <= MAX_RETAINED_IMAGE_BASE64) return;
+  if (carried <= MAX_SCREENSHOT_IMAGES && carriedBytes <= MAX_RETAINED_IMAGE_BASE64) return;
 
   // Over it, cut deep: back to the newest capture, so the next few can
   // accumulate before history is rewritten again.
@@ -612,7 +614,7 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
       const kept = chatId === undefined ? undefined : options.sessions!.take(chatId);
       const session = kept !== undefined && options.transportKey !== undefined && kept.key === key &&
         continuesConversation(context.conversation, kept.lastPrompt) &&
-        imageCount(kept.messages[0]) + images.length <= MAX_TURN_IMAGES
+        imageCount(kept.messages[0]) + images.length <= MAX_MESSAGE_IMAGES
         ? kept
         : undefined;
       if (kept !== undefined && session === undefined) kept.close();
@@ -669,7 +671,7 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
       // Attachments hold their slots for the whole run, so every screenshot
       // budget below starts from what they leave rather than from the cap.
       const attachedImages = [...requests].reduce((total, message) => total + imageCount(message), 0);
-      const screenshotSlots = acceptsImages ? MAX_TURN_IMAGES - attachedImages : 0;
+      const screenshotSlots = acceptsImages ? Math.min(MAX_SCREENSHOT_IMAGES, MAX_TURN_IMAGES - attachedImages) : 0;
       /** Results that carry a user's answer, which elision must leave alone. */
       const answerCallIds = session?.answerCallIds ?? new Set<string>();
 
@@ -782,7 +784,7 @@ export function createAgentLoopPlanner(options: AgentLoopPlannerOptions): Planne
                 ? [`${oversized} image${oversized === 1 ? " was" : "s were"} too large for a model turn. Retry the screenshot once as JPEG at lower quality.`]
                 : []),
               ...(overCount > 0
-                ? [`${overCount} image${overCount === 1 ? " was" : "s were"} omitted because one model turn accepts at most ${MAX_TURN_IMAGES}${
+                ? [`${overCount} image${overCount === 1 ? " was" : "s were"} omitted because Roqer takes in at most ${screenshotSlots} at a time${
                   attachedImages > 0
                     ? ` and ${attachedImages} ${attachedImages === 1 ? "is" : "are"} attached to the request`
                     : ""

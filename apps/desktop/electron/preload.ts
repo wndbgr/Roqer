@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import {
   isProviderInstallResult,
   isProviderLoginResult,
@@ -356,6 +356,11 @@ contextBridge.exposeInMainWorld("workbenchDesktop", {
   },
   assets: {
     pick: () => ipcRenderer.invoke("assets:pick"),
+    /**
+     * Attach a dropped file by where it is. The path is read here from the
+     * File itself, so page code cannot name a file of its own choosing.
+     */
+    attachFile: (file: File) => ipcRenderer.invoke("assets:attach-file", webUtils.getPathForFile(file)),
     /** Attach a pasted or dropped image, whose bytes the renderer already holds. */
     attachImage: (name: string, mediaType: string, bytes: ArrayBuffer) =>
       ipcRenderer.invoke("assets:attach-image", { name, mediaType, bytes }),

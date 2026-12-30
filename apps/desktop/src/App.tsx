@@ -26,7 +26,7 @@ import {
 import {
   cancelRun, cancelRunStart, compactChatSessions, forgetChatSessions, getStudioStatus,
   hasDesktopRuntime, loadWorkspace, pickAsset, getStorageStatus, recoverWorkspace, exportWorkspace, releaseAttachments,
-  answerRunQuestion, attachImage, attachVideo, ATTACHABLE_IMAGE_TYPES, ATTACHABLE_VIDEO_TYPES, selectClip, steerRun, compactChat,
+  answerRunQuestion, attachFile, attachImage, attachVideo, DROPPABLE_FILE_EXTENSIONS, ATTACHABLE_IMAGE_TYPES, ATTACHABLE_VIDEO_TYPES, selectClip, steerRun, compactChat,
   getBridgeState, restartBridge, subscribeToBridge, type McpServerState,
   getUpdateState, installUpdate, subscribeToUpdates, type AppUpdateState,
   flushWorkspace, getProviderModels, getProviderStatus, getStudioSelection, openScriptInStudio, respondToRun, saveWorkspace, startRun,
@@ -159,9 +159,9 @@ const CHAT_MENU_ITEMS: readonly RowMenuItem[] = [
 const countLabel = (count: number, noun: string): string =>
   `${count} ${count === 1 ? noun : `${noun}s`}`;
 
-const MAX_ATTACHMENTS_PER_MESSAGE = 8;
+const MAX_ATTACHMENTS_PER_MESSAGE = 16;
 /** Matches the bound the run contract enforces on one turn. */
-const MAX_IMAGES_PER_MESSAGE = 4;
+const MAX_IMAGES_PER_MESSAGE = 8;
 
 /**
  * One chat's run as the window tracks it. A chat has at most one run at a time,
@@ -290,6 +290,37 @@ function App() {
   /** The callId of a pending question being answered in the composer, if any. */
   const [explainingQuestion, setExplainingQuestion] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  /** What a file drop does now; written each render, read by the window's listeners. */
+  const dropTarget = useRef<{ canAttach: boolean; drop: (list: FileList | undefined) => void } | null>(null);
+  /** Files can be dropped anywhere in the window, not only on the message box. */
+  useEffect(() => {
+    const holdsFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") === true;
+    // Not while the composer is out of sight or a dialog is over it.
+    const open = (): boolean => dropTarget.current?.canAttach === true
+      && composerRef.current?.offsetParent != null && document.querySelector('[aria-modal="true"]') === null;
+    const over = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      // Always taken, so that a refused drop cannot open the file in the window.
+      event.preventDefault();
+      if (open()) setDraggingImage(true);
+    };
+    // No related target means the pointer left the window.
+    const leave = (event: DragEvent) => { if (event.relatedTarget === null) setDraggingImage(false); };
+    const drop = (event: DragEvent) => {
+      setDraggingImage(false);
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      if (open()) dropTarget.current?.drop(event.dataTransfer?.files);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
   const clearComposer = useCallback(() => {
     setComposer("");
     setQuotes([]);
@@ -1506,7 +1537,7 @@ function App() {
 
   const attachAsset = async () => {
     setAttachmentError(null);
-    if (attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) { setAttachmentError("Attach up to eight files per message."); return; }
+    if (attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) { setAttachmentError(`Attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`); return; }
     try {
       const asset = await pickAsset();
       if (asset) keepAttached(attachments, asset);
@@ -1525,18 +1556,21 @@ function App() {
     let attached: AssetAttachment[] = attachments;
     for (const file of files) {
       if (attached.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-        setAttachmentError("Attach up to eight files per message.");
+        setAttachmentError(`Attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`);
         break;
       }
       const video = isVideoFile(file);
-      if (totalImageSlots(attached) + (video ? 2 : 1) > MAX_IMAGES_PER_MESSAGE) {
+      const picture = ATTACHABLE_IMAGE_TYPES.has(file.type);
+      if (totalImageSlots(attached) + (video ? 2 : picture ? 1 : 0) > MAX_IMAGES_PER_MESSAGE) {
         setAttachmentError(`Send up to ${MAX_IMAGES_PER_MESSAGE} pictures in one message; a clip counts as two.`);
         break;
       }
       try {
         const asset = video
           ? await attachVideo(file, file.name || "clip.mp4")
-          : await attachImage(file, file.name || "screenshot.png");
+          : picture
+            ? await attachImage(file, file.name || "screenshot.png")
+            : await attachFile(file);
         const kept = keepAttached(attached, asset);
         if (kept === null) break;
         attached = kept;
@@ -1550,6 +1584,20 @@ function App() {
   /** Pictures and videos from a paste or a drop; anything else is left to the browser. */
   const droppedImages = (list: FileList | null | undefined): File[] =>
     Array.from(list ?? []).filter((file) => ATTACHABLE_IMAGE_TYPES.has(file.type) || (hasDesktopRuntime() && isVideoFile(file)));
+
+  /** A drop also takes the other kinds of file the paperclip is for. */
+  const droppable = (list: FileList | null | undefined): File[] =>
+    Array.from(list ?? []).filter((file) => droppedImages(list).includes(file)
+      || (hasDesktopRuntime() && DROPPABLE_FILE_EXTENSIONS.has(file.name.slice(file.name.lastIndexOf(".")).toLowerCase())));
+
+  dropTarget.current = {
+    canAttach,
+    drop: (list) => {
+      const files = droppable(list);
+      if (files.length > 0) void attachImages(files);
+      else if (list && list.length > 0) setAttachmentError("Roqer can’t attach that kind of file.");
+    },
+  };
 
   const repairStorage = async () => {
     setStorageBusy(true);
@@ -2141,20 +2189,6 @@ function App() {
           {pendingQuestion && <div className="approval-dock question-dock" key={pendingQuestion.callId}><QuestionCard question={pendingQuestion} explaining={answeringInWords} onAnswer={answerQuestion} onExplain={explainAnswer} /></div>}
           <div
             className={`composer-card${draggingImage ? " dropping" : ""}`}
-            onDragOver={(event) => {
-              if (!canAttach || !Array.from(event.dataTransfer.items).some((item) => item.kind === "file")) return;
-              event.preventDefault();
-              setDraggingImage(true);
-            }}
-            onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImage(false); }}
-            onDrop={(event) => {
-              setDraggingImage(false);
-              if (!canAttach) return;
-              const images = droppedImages(event.dataTransfer.files);
-              if (images.length === 0) return;
-              event.preventDefault();
-              void attachImages(images);
-            }}
           >
             {composerExpanded
               ? <div className="composer-expanded-head">
@@ -2174,7 +2208,7 @@ function App() {
                 says where the run is and offers the two things that can be done
                 about it from here: go to it, or stop it. */}
             {compactNotice?.chatId === workspace.selectedChatId && <div className="composer-status" role="status"><span>{compactNotice.text}</span></div>}
-            {draggingImage && <div className="composer-drop-hint"><Upload size={18} aria-hidden="true" />Drop an image or a video to attach it</div>}
+            {draggingImage && <div className="composer-drop-hint"><Upload size={18} aria-hidden="true" />Drop files to attach them</div>}
             {sendAfterCompact !== null && sendAfterCompact === workspace.selectedChatId && <div className="attachment-notice compact-queued" role="status">
               <span><Loader2 size={13} className="spin" aria-hidden="true" /> Queued: your message sends as soon as compacting finishes. You can keep editing it.</span>
               <button onClick={() => setSendAfterCompact(null)}>Cancel</button>

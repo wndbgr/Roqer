@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   TURN_IMAGE_MEDIA_TYPES,
   MAX_TURN_IMAGE_BASE64,
-  MAX_TURN_IMAGES,
+  MAX_MESSAGE_IMAGES,
   type TurnImageMediaType,
 } from "./model-api/turn-contract";
 import type { AssetAttachment } from "../src/model";
@@ -25,7 +25,7 @@ import type { ClipManifest } from "./clip-store";
 import { clipAttachmentText, nearestFrame, planClipSheets, sheetColumns, sheetLabels, type SentSheet } from "./reference-clip";
 
 export const MAX_ATTACHMENTS = 64;
-export const MAX_SELECTED_ATTACHMENTS = 8;
+export const MAX_SELECTED_ATTACHMENTS = 16;
 export const MAX_TEXT_BYTES = 64 * 1024;
 
 /**
@@ -39,8 +39,8 @@ export const MAX_TEXT_BYTES = 64 * 1024;
  * pictures: the clipboard hands over a copied image as a freshly encoded,
  * lightly compressed PNG, so an 80 KB WebP arrives near a megabyte.
  */
-export const MAX_IMAGE_ATTACHMENTS = MAX_TURN_IMAGES;
-export const MAX_TOTAL_IMAGE_BASE64 = MAX_TURN_IMAGES * MAX_TURN_IMAGE_BASE64;
+export const MAX_IMAGE_ATTACHMENTS = MAX_MESSAGE_IMAGES;
+export const MAX_TOTAL_IMAGE_BASE64 = MAX_MESSAGE_IMAGES * MAX_TURN_IMAGE_BASE64;
 
 /**
  * The largest file this will read in order to produce an image from it. A

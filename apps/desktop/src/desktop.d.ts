@@ -48,6 +48,7 @@ declare global {
       };
       assets: {
         pick(): Promise<AssetAttachment | null>;
+        attachFile(file: File): Promise<AssetAttachment>;
         attachImage(name: string, mediaType: string, bytes: ArrayBuffer): Promise<AssetAttachment>;
         attachVideo(name: string, bytes: ArrayBuffer): Promise<AssetAttachment>;
         clipStrip(id: string, count: number, range?: { start: number; end: number }): Promise<Array<{ time: number; dataUrl: string }>>;

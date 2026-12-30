@@ -1602,20 +1602,20 @@ test("an attached reference and a run of screenshots still fit one model turn", 
 
   const data = (request: TurnRequest): string[] => request.messages
     .flatMap((message) => message.content.flatMap((block) => block.kind === "image" ? [block.data] : []));
-  // The reference is never evicted; the screenshots share what it leaves, and
-  // once they fill it they are cut back to the newest, then accumulate again.
+  // The reference is never evicted and takes no screenshot's place; past four
+  // screenshots they are cut back to the newest.
   assert.deepEqual(data(bridge.requests[3]), [reference, shots[0], shots[1], shots[2]]);
-  assert.deepEqual(data(bridge.requests[4]), [reference, shots[3]]);
-  assert.deepEqual(data(bridge.requests[5]), [reference, shots[3], shots[4]]);
+  assert.deepEqual(data(bridge.requests[4]), [reference, shots[0], shots[1], shots[2], shots[3]]);
+  assert.deepEqual(data(bridge.requests[5]), [reference, shots[4]]);
 });
 
-test("attachments that fill every slot leave a screenshot reported, not the run refused", async () => {
+test("a screenshot still reaches the model beside a full set of attachments", async () => {
   const controller = new AbortController();
   const shot = Buffer.from("the viewport").toString("base64");
   const { context, recorded } = makeContext(controller, (tool) => tool === "capture_screenshot"
     ? { ok: true, data: undefined, text: "Screenshot", images: [{ mediaType: "image/png", data: shot }], httpStatus: 200, durationMs: 1 }
     : { ok: true, data: {}, text: "", httpStatus: 200, durationMs: 1 });
-  context.images = ["a", "b", "c", "d"].map((name) => ({
+  context.images = ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => ({
     name: `${name}.png`, mediaType: "image/png", data: Buffer.from(`mockup ${name}`).toString("base64"),
   }));
   const bridge = gateway([
@@ -1623,22 +1623,14 @@ test("attachments that fill every slot leave a screenshot reported, not the run 
       { kind: "tool-call", call: { id: "shot_1", name: "roblox_studio", arguments: { operation: "capture_screenshot", arguments: {} } } },
       { kind: "completed", stopReason: "tool-use" },
     ],
-    DONE("I could not see the screenshot."),
+    DONE("I can see it."),
   ]);
 
   await planner(bridge).run(context);
 
   const sent = bridge.requests[1].messages[2];
-  assert.equal(sent.content.some((block) => block.kind === "image"), false);
-  // The model is told, with the reason: it has to know the attachments are
-  // what is in the way, or it will retry the capture as if it had failed.
-  const result = sent.content[0];
-  assert.equal(result.kind, "tool-result");
-  assert.match(result.kind === "tool-result" ? result.content : "", /4 are attached to the request/);
-  // And so is the person.
-  const status = recorded.statuses.find((entry) => entry.label === "Screenshot not sent to the model");
-  assert.ok(status, "the timeline says why the model could not see");
-  assert.match(status.detail ?? "", /4 are attached to the request/);
+  assert.equal(sent.content.filter((block) => block.kind === "image").length, 1);
+  assert.equal(recorded.statuses.some((entry) => entry.label === "Screenshot not sent to the model"), false);
 });
 
 test("a note typed while tools run reaches the model with their results, as the user's words", async () => {
